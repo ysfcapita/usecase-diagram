@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cas d'utilisation TrackBack</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: editor on the left, live UML use case diagram on the right; stacks on narrow screens */
+:root{
+  --bg:#F4F7F6; --panel:#FFFFFF; --fg:#10292B; --muted:#5F6B6D; --line:#D5DDDA;
+  --accent:#0B8F63; --uc:#E6F5EE; --sys:#FBFDFC; --btn:#10292B; --btnfg:#FFFFFF;
+  --font:'Inter',system-ui,-apple-system,'Segoe UI',Arial,sans-serif;
+  --mono:ui-monospace,'SF Mono',Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0D1819; --panel:#142224; --fg:#E7F1EE; --muted:#93A5A2; --line:#27393B;
+  --accent:#34D399; --uc:#173B33; --sys:#101D1F; --btn:#34D399; --btnfg:#0D1819; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0D1819; --panel:#142224; --fg:#E7F1EE; --muted:#93A5A2; --line:#27393B;
+  --accent:#34D399; --uc:#173B33; --sys:#101D1F; --btn:#34D399; --btnfg:#0D1819; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--font);font-size:14px;line-height:1.5;
+  padding-block:20px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+h1{font-size:22px;line-height:1.2;margin:0;font-weight:700;text-wrap:balance}
+.sub{color:var(--muted);margin:2px 0 0}
+.main{display:grid;grid-template-columns:minmax(0,370px) minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:860px){.main{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+label{font-weight:600;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+textarea{width:100%;min-height:330px;resize:vertical;font:13px/1.65 var(--mono);color:var(--fg);background:var(--bg);
+  border:1px solid var(--line);border-radius:8px;padding:10px;box-sizing:border-box}
+textarea:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.help{margin:0;color:var(--muted);font-size:12.5px}
+.help code{font-family:var(--mono);background:var(--bg);padding:1px 5px;border-radius:4px;color:var(--fg)}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 13px var(--font);background:var(--btn);color:var(--btnfg);border:0;border-radius:7px;padding:8px 12px;cursor:pointer}
+button.alt{background:transparent;color:var(--fg);border:1px solid var(--line)}
+.errs{margin:0;padding:0;list-style:none;color:#C2410C;font-size:12.5px}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .errs{color:#FDBA74}}
+:root[data-theme="dark"] .errs{color:#FDBA74}
+.stage{overflow-x:auto;min-width:0}
+.stage svg{display:block;margin:0 auto;max-width:100%;height:auto}
+.stats{color:var(--muted);font-size:12.5px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--btn);color:var(--btnfg);
+  padding:8px 14px;border-radius:8px;font-weight:600;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.on{opacity:1}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <h1>Diagramme de cas d'utilisation</h1>
+    <p class="sub">TrackBack · MVP · le diagramme se redessine à chaque modification du texte</p>
+  </div>
+  <div class="main">
+    <section class="panel">
+      <label for="src">Texte du diagramme</label>
+      <textarea id="src" spellcheck="false"></textarea>
+      <ul class="errs" id="errs"></ul>
+      <p class="help">
+        <code>système Nom</code> titre du système ·
+        <code>acteur Nom</code> déclare un acteur ·
+        <code>Acteur -- Cas</code> association ·
+        <code>Cas include Cas</code> ou <code>Cas extend Cas</code> ·
+        <code>#</code> commentaire
+      </p>
+      <div class="row">
+        <button id="b-src">Copier le texte</button>
+        <button id="b-puml" class="alt">Copier PlantUML</button>
+        <button id="b-svg" class="alt">Copier SVG</button>
+        <button id="b-reset" class="alt">Remettre l'exemple</button>
+      </div>
+    </section>
+    <section class="panel">
+      <div class="stats" id="stats"></div>
+      <div class="stage" id="stage"></div>
+    </section>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+const EXAMPLE = `# MVP : seulement le client et le service client
+système TrackBack
+acteur Client
+acteur Service client
+
+Client -- S'authentifier
+Client -- Créer une demande de retour
+Client -- Suivre mes retours
+
+Service client -- S'authentifier
+Service client -- Consulter les demandes
+Service client -- Valider ou refuser une demande
+Service client -- Enregistrer réception et contrôle
+Service client -- Traiter remboursement ou échange
+Service client -- Gérer utilisateurs et rôles
+
+Créer une demande de retour include Choisir un motif`;
+
+const $ = id => document.getElementById(id);
+const LIGHT = {fg:'#10292B',muted:'#5F6B6D',accent:'#0B8F63',uc:'#E6F5EE',sys:'#FBFDFC',line:'#9AB0AB'};
+const VARS  = {fg:'var(--fg)',muted:'var(--muted)',accent:'var(--accent)',uc:'var(--uc)',sys:'var(--sys)',line:'var(--muted)'};
+const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
+function parse(src){
+  const m = {system:'Système', actors:[], ucs:[], assoc:[], rels:[], errors:[]};
+  const isActor = n => m.actors.includes(n);
+  const useUC = n => { if(!m.ucs.includes(n)) m.ucs.push(n); };
+  src.split('\n').forEach((raw,i)=>{
+    const l = raw.trim(); if(!l || l.startsWith('#')) return;
+    let r;
+    if((r = l.match(/^(?:système|systeme|system)\s+(.+)$/i))) { m.system = r[1].trim(); return; }
+    if((r = l.match(/^(?:acteur|actor)\s+(.+)$/i))) { const n=r[1].trim(); if(!isActor(n)) m.actors.push(n); return; }
+    if((r = l.match(/^(.+?)\s+(include|extend)\s+(.+)$/i))) {
+      const a=r[1].trim(), t=r[2].toLowerCase(), b=r[3].trim();
+      if(isActor(a)||isActor(b)){ m.errors.push(`Ligne ${i+1} : include et extend relient deux cas, pas un acteur.`); return; }
+      useUC(a); useUC(b); m.rels.push([a,t,b]); return;
+    }
+    if((r = l.match(/^(.+?)\s+--\s+(.+)$/))) {
+      const a=r[1].trim(), b=r[2].trim();
+      if(isActor(a)&&!isActor(b)){ useUC(b); m.assoc.push([a,b]); }
+      else if(isActor(b)&&!isActor(a)){ useUC(a); m.assoc.push([b,a]); }
+      else if(isActor(a)&&isActor(b)) m.errors.push(`Ligne ${i+1} : une association relie un acteur à un cas.`);
+      else m.errors.push(`Ligne ${i+1} : aucun acteur reconnu. Écris « acteur ${a} » plus haut.`);
+      return;
+    }
+    m.errors.push(`Ligne ${i+1} : je n'ai pas compris « ${l} ».`);
+  });
+  // group use cases by actor side: left-only first, shared in the middle, right-only last
+  const sideOf = a => (m.actors.indexOf(a)%2===0 ? -1 : 1);
+  const score = u => { const s=m.assoc.filter(x=>x[1]===u).map(x=>sideOf(x[0])); return s.length? s.reduce((p,c)=>p+c,0)/s.length : 0; };
+  m.score = score;
+  m.ucs = m.ucs.map((u,i)=>[u,i]).sort((p,q)=>score(p[0])-score(q[0])||p[1]-q[1]).map(x=>x[0]);
+  // put include/extend targets right under their source
+  const hasActor = n => m.assoc.some(x=>x[1]===n);
+  const placed = {};
+  m.rels.forEach(([a,,b])=>{
+    if(hasActor(b)) return;
+    const from = m.ucs.indexOf(a); if(from<0) return;
+    const cur = m.ucs.indexOf(b); if(cur>=0) m.ucs.splice(cur,1);
+    const k = (placed[a]=(placed[a]||0)+1);
+    m.ucs.splice(m.ucs.indexOf(a)+k,0,b);
+  });
+  return m;
+}
+
+function wrap(t,max=24){
+  const out=[]; let cur='';
+  t.split(/\s+/).forEach(w=>{ if((cur+' '+w).trim().length>max && cur){out.push(cur);cur=w;} else cur=(cur+' '+w).trim(); });
+  if(cur) out.push(cur); return out.slice(0,3);
+}
+
+function draw(m,P){
+  const RX=116, GAP=22, TOP=64, W=720, CX=W/2;
+  let y=TOP; const U={};
+  m.ucs.forEach(n=>{
+    const lines=wrap(n), h=48+(lines.length-1)*17;
+    U[n]={lines,ry:h/2,cy:y+h/2,cx:CX}; y+=h+GAP;
+  });
+  const H=Math.max(y+26,300);
+  // actors
+  const A={}; const side={left:[],right:[]};
+  m.actors.forEach((a,i)=>side[i%2===0?'left':'right'].push(a));
+  ['left','right'].forEach(s=>{
+    const list=side[s].map(a=>{
+      const ys=m.assoc.filter(x=>x[0]===a).map(x=>U[x[1]].cy);
+      return {a,y: ys.length? ys.reduce((p,c)=>p+c,0)/ys.length : H/2};
+    }).sort((p,q)=>p.y-q.y);
+    for(let i=1;i<list.length;i++) if(list[i].y-list[i-1].y<120) list[i].y=list[i-1].y+120;
+    list.forEach(o=>A[o.a]={x: s==='left'?84:W-84, y:o.y, side:s});
+  });
+  const bx=CX-RX-46, bw=RX*2+92;
+  const st=(o)=>Object.entries(o).map(([k,v])=>`${k}:${v}`).join(';');
+  let s=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" font-family="Inter,Helvetica,Arial,sans-serif">`;
+  s+=`<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,1 L9,5 L0,9" style="fill:none;stroke:${P.muted};stroke-width:1.4"/></marker></defs>`;
+  s+=`<rect x="${bx}" y="16" width="${bw}" height="${H-32}" rx="6" style="${st({fill:P.sys,stroke:P.line,'stroke-width':1.2})}"/>`;
+  s+=`<text x="${bx+14}" y="40" style="${st({fill:P.fg,'font-weight':700,'font-size':'14px'})}">${esc(m.system)}</text>`;
+  // associations
+  m.assoc.forEach(([a,u])=>{
+    const ac=A[a], uc=U[u]; if(!ac||!uc) return;
+    const px=ac.x+(ac.side==='left'?14:-14), py=ac.y-12;
+    const dx=px-uc.cx, dy=py-uc.cy, t=1/Math.sqrt((dx/RX)**2+(dy/uc.ry)**2);
+    s+=`<line x1="${px}" y1="${py}" x2="${uc.cx+dx*t}" y2="${uc.cy+dy*t}" style="${st({stroke:P.fg,'stroke-width':1.3})}"/>`;
+  });
+  // include / extend
+  m.rels.forEach(([a,t,b])=>{
+    const sa=U[a], sb=U[b]; if(!sa||!sb) return;
+    const dir = sb.cy>=sa.cy?1:-1;
+    const bd = m.score(a)>0 ? -1 : 1;
+    const x1=CX+bd*RX*0.8, y1=sa.cy+dir*sa.ry*0.6, x2=CX+bd*RX*0.8, y2=sb.cy-dir*sb.ry*0.6;
+    const mid=(y1+y2)/2, cxp=CX+bd*(RX+54);
+    s+=`<path d="M${x1},${y1} Q${cxp},${mid} ${x2},${y2}" fill="none" marker-end="url(#ah)" style="${st({stroke:P.muted,'stroke-width':1.3,'stroke-dasharray':'5 4'})}"/>`;
+    s+=`<text x="${cxp-bd*6}" y="${mid+4}" text-anchor="${bd>0?'start':'end'}" style="${st({fill:P.muted,'font-size':'11.5px','font-style':'italic'})}">«${t}»</text>`;
+  });
+  // use cases
+  m.ucs.forEach(n=>{
+    const u=U[n];
+    s+=`<ellipse cx="${u.cx}" cy="${u.cy}" rx="${RX}" ry="${u.ry}" style="${st({fill:P.uc,stroke:P.accent,'stroke-width':1.6})}"/>`;
+    const lh=16, y0=u.cy-((u.lines.length-1)*lh)/2+4.5;
+    u.lines.forEach((ln,i)=>{ s+=`<text x="${u.cx}" y="${y0+i*lh}" text-anchor="middle" style="${st({fill:P.fg,'font-size':'13px','font-weight':500})}">${esc(ln)}</text>`; });
+  });
+  // actors
+  m.actors.forEach(a=>{
+    const p=A[a]; if(!p) return; const x=p.x,y=p.y;
+    const k=st({stroke:P.fg,'stroke-width':2,'stroke-linecap':'round',fill:'none'});
+    s+=`<g><circle cx="${x}" cy="${y-34}" r="11" style="${k}"/><path d="M${x},${y-23} V${y+10} M${x-16},${y-12} H${x+16} M${x},${y+10} L${x-13},${y+32} M${x},${y+10} L${x+13},${y+32}" style="${k}"/>`;
+    wrap(a,14).forEach((ln,i)=>{ s+=`<text x="${x}" y="${y+50+i*15}" text-anchor="middle" style="${st({fill:P.fg,'font-size':'13px','font-weight':600})}">${esc(ln)}</text>`; });
+    s+=`</g>`;
+  });
+  return s+`</svg>`;
+}
+
+function plantuml(m){
+  const id=(p,i)=>p+(i+1);
+  let o='@startuml\nleft to right direction\n';
+  m.actors.forEach((a,i)=>o+=`actor "${a}" as ${id('A',i)}\n`);
+  o+=`rectangle "${m.system}" {\n`;
+  m.ucs.forEach((u,i)=>o+=`  usecase "${u}" as ${id('U',i)}\n`);
+  o+='}\n';
+  m.assoc.forEach(([a,u])=>o+=`${id('A',m.actors.indexOf(a))} --> ${id('U',m.ucs.indexOf(u))}\n`);
+  m.rels.forEach(([a,t,b])=>o+=`${id('U',m.ucs.indexOf(a))} .> ${id('U',m.ucs.indexOf(b))} : <<${t}>>\n`);
+  return o+'@enduml\n';
+}
+
+let model;
+function render(){
+  model=parse($('src').value);
+  $('stage').innerHTML = model.ucs.length||model.actors.length ? draw(model,VARS) : '<p class="help">Écris un acteur et un cas d\'utilisation pour commencer.</p>';
+  $('errs').innerHTML = model.errors.map(e=>`<li>${esc(e)}</li>`).join('');
+  $('stats').textContent = `${model.actors.length} acteur(s) · ${model.ucs.length} cas d'utilisation · ${model.assoc.length} association(s) · ${model.rels.length} include/extend`;
+}
+function toast(t){ const el=$('toast'); el.textContent=t; el.classList.add('on'); setTimeout(()=>el.classList.remove('on'),1600); }
+function copy(text,msg){
+  const fb=()=>{ const ta=document.createElement('textarea'); ta.value=text; document.body.appendChild(ta); ta.select();
+    let ok=false; try{ok=document.execCommand('copy');}catch(e){} ta.remove(); toast(ok?msg:'Copie impossible : sélectionne le texte à la main'); };
+  if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(()=>toast(msg),fb); else fb();
+}
+$('src').value=EXAMPLE; $('src').addEventListener('input',render); render();
+$('b-src').onclick=()=>copy($('src').value,'Texte copié');
+$('b-puml').onclick=()=>copy(plantuml(model),'PlantUML copié');
+$('b-svg').onclick=()=>copy(draw(model,LIGHT),'SVG copié');
+$('b-reset').onclick=()=>{ $('src').value=EXAMPLE; render(); };
+</script>
+</body>
+</html>
